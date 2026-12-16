@@ -415,8 +415,9 @@ export class WorkflowService extends EventEmitter {
 
   public createWorkflow(params: Omit<Workflow, 'id' | 'createdAt' | 'updatedAt' | 'executionCount'>): Workflow {
     const workflow: Workflow = {
-      id: uuidv4(),
       ...params,
+      // Always server-generated; must come after the spread so a client-supplied id cannot override it
+      id: uuidv4(),
       createdAt: new Date(),
       updatedAt: new Date(),
       executionCount: 0
@@ -428,9 +429,24 @@ export class WorkflowService extends EventEmitter {
     return workflow;
   }
 
+  /**
+   * Resolve the on-disk path for a workflow id, refusing ids that could escape workflowDir.
+   */
+  private getWorkflowFilePath(id: string): string {
+    if (typeof id !== 'string' || !/^[A-Za-z0-9_-]+$/.test(id)) {
+      throw new Error('Invalid workflow id');
+    }
+    const baseDir = path.resolve(this.workflowDir);
+    const filePath = path.resolve(baseDir, `${id}.json`);
+    if (path.dirname(filePath) !== baseDir) {
+      throw new Error('Invalid workflow id');
+    }
+    return filePath;
+  }
+
   private async saveWorkflow(workflow: Workflow): Promise<void> {
     try {
-      const filePath = path.join(this.workflowDir, `${workflow.id}.json`);
+      const filePath = this.getWorkflowFilePath(workflow.id);
       await fs.writeFile(filePath, JSON.stringify(workflow, null, 2));
     } catch (error) {
       this.logger.error('Failed to save workflow:', error);

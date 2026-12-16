@@ -690,8 +690,26 @@ async function main() {
         return res.status(404).json({ error: 'Task not found' });
       }
       
-      // Update task properties
-      Object.assign(task, req.body);
+      // Update only client-editable task properties (no id, projectId, timestamps, output, error, etc.)
+      const updatableFields = [
+        'title',
+        'description',
+        'type',
+        'priority',
+        'status',
+        'requirements',
+        'dependencies',
+        'assignedAgent',
+        'estimatedDuration',
+        'metadata'
+      ] as const;
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      for (const field of updatableFields) {
+        if (Object.prototype.hasOwnProperty.call(body, field)) {
+          (task as any)[field] = body[field];
+        }
+      }
+      task.updatedAt = new Date();
       res.json({ task });
     } catch (error) {
       logger.error('Failed to update task', error);
