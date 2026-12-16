@@ -280,8 +280,9 @@ export class TemplateService {
 
   public createTemplate(params: Omit<TaskTemplate, 'id' | 'createdAt' | 'updatedAt' | 'usageCount'>): TaskTemplate {
     const template: TaskTemplate = {
-      id: uuidv4(),
       ...params,
+      // Always server-generated; must come after the spread so a client-supplied id cannot override it
+      id: uuidv4(),
       createdAt: new Date(),
       updatedAt: new Date(),
       usageCount: 0
@@ -293,9 +294,24 @@ export class TemplateService {
     return template;
   }
 
+  /**
+   * Resolve the on-disk path for a template id, refusing ids that could escape templateDir.
+   */
+  private getTemplateFilePath(id: string): string {
+    if (typeof id !== 'string' || !/^[A-Za-z0-9_-]+$/.test(id)) {
+      throw new Error('Invalid template id');
+    }
+    const baseDir = path.resolve(this.templateDir);
+    const filePath = path.resolve(baseDir, `${id}.json`);
+    if (path.dirname(filePath) !== baseDir) {
+      throw new Error('Invalid template id');
+    }
+    return filePath;
+  }
+
   private async saveTemplate(template: TaskTemplate): Promise<void> {
     try {
-      const filePath = path.join(this.templateDir, `${template.id}.json`);
+      const filePath = this.getTemplateFilePath(template.id);
       await fs.writeFile(filePath, JSON.stringify(template, null, 2));
     } catch (error) {
       this.logger.error('Failed to save template:', error);
@@ -424,7 +440,7 @@ export class TemplateService {
     if (template) {
       this.templates.delete(id);
       try {
-        const filePath = path.join(this.templateDir, `${id}.json`);
+        const filePath = this.getTemplateFilePath(id);
         await fs.unlink(filePath);
       } catch (error) {
         this.logger.error('Failed to delete template file:', error);
@@ -435,7 +451,9 @@ export class TemplateService {
   public updateTemplate(id: string, updates: Partial<TaskTemplate>): TaskTemplate | undefined {
     const template = this.templates.get(id);
     if (template) {
-      Object.assign(template, updates, {
+      // Never let an update change the id (it determines the file path) or server-managed fields
+      const { id: _id, createdAt: _createdAt, usageCount: _usageCount, ...safeUpdates } = updates;
+      Object.assign(template, safeUpdates, {
         updatedAt: new Date()
       });
       this.saveTemplate(template);

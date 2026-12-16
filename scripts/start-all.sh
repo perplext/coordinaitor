@@ -96,7 +96,12 @@ case "$MODE" in
         echo "Deploying to Kubernetes..."
         kubectl apply -f k8s/namespace.yaml
         kubectl apply -f k8s/configmap.yaml
-        echo "WARNING: Update k8s/secret.yaml with your API keys before applying!"
+        if grep -q '"REPLACE_ME"' k8s/secret.yaml; then
+            echo "ERROR: k8s/secret.yaml still contains REPLACE_ME placeholders."
+            echo "Create the coordinaitor-secrets Secret yourself (see the comment in k8s/secret.yaml)"
+            echo "or fill in real values locally (never commit them)."
+            exit 1
+        fi
         kubectl apply -f k8s/secret.yaml
         kubectl apply -f k8s/redis.yaml
         kubectl apply -f k8s/postgres.yaml
